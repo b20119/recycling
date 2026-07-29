@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>스마트 분리수거 카메라 AI Guide</title>
+    <!-- FontAwesome & Google Fonts -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- TensorFlow.js & Teachable Machine Image -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    
+    <style>
+        :root {
+            --primary: #10B981;
+            --primary-dark: #059669;
+            --primary-light: #D1FAE5;
+            --secondary: #0EA5E9;
+            --warning: #F59E0B;
+            --danger: #EF4444;
+            --dark: #1F2937;
+            --light-bg: #F8FAFC;
+            --card-bg: #FFFFFF;
+            --border: #E2E8F0;
+            --text-main: #0F172A;
+            --text-muted: #64748B;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--light-bg);
+            color: var(--text-main);
+            line-height: 1.6;
+            padding-bottom: 40px;
+        }
+
+        header {
+            background: linear-gradient(135deg, #059669 0%, #10B981 100%);
+            color: white;
+            padding: 24px 20px;
+            text-align: center;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.2);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        header h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        header p {
+            font-size: 0.875rem;
+            opacity: 0.9;
+            margin-top: 4px;
+        }
+
+        .container {
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 20px 16px;
+        }
+
+        .app-card {
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--border);
+            margin-bottom: 20px;
+        }
+
+        .camera-section {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .viewfinder {
+            width: 100%;
+            max-width: 380px;
+            height: 320px;
+            background-color: #000000;
+            border-radius: 16px;
+            overflow: hidden;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+            margin-bottom: 16px;
+        }
+
+        .viewfinder canvas, .viewfinder img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .camera-placeholder {
+            color: #94A3B8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            padding: 20px;
+        }
+
+        .camera-placeholder i {
+            font-size: 3rem;
+            color: #64748B;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            max-width: 380px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            transition: all 0.2s ease;
+        }
+
+        .btn-primary {
+            background-color: var(--primary);
+            color: white;
+            box-shadow: 0 4px 12px rgba(16, 185, 129, 0.3);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-dark);
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background-color: #F1F5F9;
+            color: var(--text-main);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background-color: #E2E8F0;
+        }
+
+        /* Prediction Bar Section */
+        .prediction-box {
+            margin-top: 16px;
+            width: 100%;
+        }
+
+        .prediction-title {
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .prob-item {
+            margin-bottom: 8px;
+        }
+
+        .prob-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.875rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .prob-bar-bg {
+            height: 10px;
+            background-color: #E2E8F0;
+            border-radius: 999px;
+            overflow: hidden;
+        }
+
+        .prob-bar-fill {
+            height: 100%;
+            background-color: var(--primary);
+            width: 0%;
+            border-radius: 999px;
+            transition: width 0.3s ease;
+        }
+
+        /* Result Section */
+        .result-card {
+            display: none;
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 16px;
+            border-bottom: 2px solid var(--border);
+            margin-bottom: 16px;
+        }
+
+        .result-badge {
+            width: 50px;
+            height: 50px;
+            border-radius: 14px;
+            background-color: var(--primary-light);
+            color: var(--primary-dark);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+        }
+
+        .result-title-group h2 {
+            font-size: 1.25rem;
+            font-weight: 800;
+            color: var(--text-main);
+        }
+
+        .result-title-group p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .section-subtitle {
+            font-size: 1rem;
+            font-weight: 700;
+            margin-top: 16px;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .guide-list {
+            list-style: none;
+        }
+
+        .guide-list li {
+            position: relative;
+            padding-left: 28px;
+            margin-bottom: 10px;
+            font-size: 0.95rem;
+        }
+
+        .guide-list li::before {
+            content: "✓";
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 20px;
+            height: 20px;
+            background: var(--primary-light);
+            color: var(--primary-dark);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+
+        .general-trash-warning {
+            background-color: #FEF3C7;
+            border-left: 4px solid var(--warning);
+            padding: 14px;
+            border-radius: 8px;
+            margin-top: 16px;
+        }
+
+        .general-trash-warning h4 {
+            color: #92400E;
+            font-size: 0.95rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+
+        .general-trash-warning ul {
+            padding-left: 18px;
+            color: #78350F;
+            font-size: 0.875rem;
+        }
+
+        .general-trash-warning li {
+            margin-bottom: 4px;
+        }
+
+        /* Standard Trash Rule Box */
+        .standard-rule-box {
+            background: #F1F5F9;
+            border-radius: 16px;
+            padding: 18px;
+            border: 1px dashed #CBD5E1;
+            margin-top: 20px;
+        }
+
+        .standard-rule-box h3 {
+            font-size: 1rem;
+            font-weight: 800;
+            color: var(--dark);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .rule-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+        }
+
+        .rule-card {
+            background: white;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+        }
+
+        .rule-card strong {
+            color: var(--danger);
+            font-size: 0.875rem;
+            display: block;
+            margin-bottom: 2px;
+        }
+
+        .rule-card p {
+            font-size: 0.825rem;
+            color: var(--text-muted);
+        }
+
+        #file-input {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1><i class="fa-solid fa-recycle"></i> AI 분리수거 스캐너</h1>
+        <p>카메라로 쓰레기를 비추면 분리수거 가이드를 알려드려요!</p>
+    </header>
+
+    <div class="container">
+        <!-- 카메라 스캔 카드 -->
+        <div class="app-card camera-section">
+            <div class="viewfinder" id="viewfinder">
+                <div class="camera-placeholder" id="placeholder">
+                    <i class="fa-solid fa-camera-retro"></i>
+                    <p>카메라 시작 버튼을 누르거나<br>사진을 업로드해주세요.</p>
+                </div>
+                <div id="webcam-container"></div>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-primary" id="btn-start" onclick="initCamera()">
+                    <i class="fa-solid fa-power-off"></i> 카메라 시작
+                </button>
+                <button class="btn btn-secondary" onclick="document.getElementById('file-input').click()">
+                    <i class="fa-solid fa-upload"></i> 사진 업로드
+                </button>
+                <input type="file" id="file-input" accept="image/*" onchange="handleFileUpload(event)">
+            </div>
+
+            <!-- 확률 바 -->
+            <div class="prediction-box" id="prediction-box">
+                <div class="prediction-title">
+                    <span>AI 실시간 분석</span>
+                    <span id="status-text">대기 중</span>
+                </div>
+                <div id="label-container"></div>
+            </div>
+        </div>
+
+        <!-- 분리배출 가이드 카드 -->
+        <div class="app-card result-card" id="result-card">
+            <div class="result-header">
+                <div class="result-badge" id="res-icon">
+                    <i class="fa-solid fa-trash"></i>
+                </div>
+                <div class="result-title-group">
+                    <h2 id="res-title">스캔 쓰레기명</h2>
+                    <p id="res-confidence">인식 정확도: 0%</p>
+                </div>
+            </div>
+
+            <div class="section-subtitle" style="color: var(--primary-dark);">
+                <i class="fa-solid fa-circle-check"></i> 올바른 분리배출 수칙
+            </div>
+            <ul class="guide-list" id="res-steps"></ul>
+
+            <div class="general-trash-warning">
+                <h4><i class="fa-solid fa-triangle-exclamation"></i> 잠깐! 이럴 땐 '일반쓰레기'로 버리세요</h4>
+                <ul id="res-warnings"></ul>
+            </div>
+        </div>
+
+        <!-- 공통: 일반쓰레기 판단 수칙 -->
+        <div class="app-card standard-rule-box">
+            <h3><i class="fa-solid fa-trash-can" style="color: var(--danger);"></i> 💡 공통 일반쓰레기(종량제) 판단 수칙</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 12px;">
+                실생활 쓰레기 중 상당수는 재활용이 불가능한 일반쓰레기입니다. 아래 <strong>3NO 법칙</strong>에 해당하면 일반쓰레기 봉투에 버려주세요!
+            </p>
+            <div class="rule-grid">
+                <div class="rule-card">
+                    <strong>1. No Clean (오염 원천 불가)</strong>
+                    <p>음식물, 기름기, 양념이 물로 헹궈지지 않는 모든 용기와 종이/비닐</p>
+                </div>
+                <div class="rule-card">
+                    <strong>2. No Separate (복합재질 분리불가)</strong>
+                    <p>종이와 비닐이 코팅되어 안 떨어지거나, 철과 플라스틱이 결합된 물품</p>
+                </div>
+                <div class="rule-card">
+                    <strong>3. No Recycle (재활용 불가 소재)</strong>
+                    <p>영수증, 물티슈, 칫솔, 노끈, 사용한 휴지, 오염된 컵라면 용기 등</p>
+                </div>
+            </div>
+            <div style="margin-top: 12px; font-size: 0.85rem; color: var(--text-main); font-weight: 600; background: #E2E8F0; padding: 10px; border-radius: 8px;">
+                📌 <strong>버리는 방법:</strong> 반드시 지정된 규격 <strong>종량제 봉투</strong>에 담아 배출하세요.
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const URL = "https://teachablemachine.withgoogle.com/models/hGotMGMUE/";
+        let model, webcam, labelContainer, maxPredictions;
+        let isWebcamActive = false;
+
+        const recyclingData = {
+            "페트병": {
+                icon: "fa-bottle-water",
+                color: "#10B981",
+                steps: [
+                    "내용물을 완전히 비우고 깨끗이 물로 헹굽니다.",
+                    "겉면의 비닐 라벨을 손으로 떼어 '비닐류'로 따로 버립니다.",
+                    "발로 꾹 찌그러뜨린 후 뚜껑을 닫아 '투명 페트병' 전용 수거함에 버립니다."
+                ],
+                warnings: [
+                    "세척해도 기름기나 음식물이 지워지지 않는 페트병",
+                    "색깔이 들어간 유색 페트병 (지자체별 일반 플라스틱 구분 배출)"
+                ]
+            },
+            "종이": {
+                icon: "fa-box-archive",
+                color: "#F59E0B",
+                steps: [
+                    "택배 상자는 비닐 테이프와 택배 송장 스티커를 깨끗이 제거합니다.",
+                    "노트나 책은 제본 스프링, 철클립 등을 분리합니다.",
+                    "상자는 차곡차곡 접어서 펼쳐서 배출합니다."
+                ],
+                warnings: [
+                    "치킨 박스 밑장, 피자 상자 등 양념이나 기름이 묻은 종이",
+                    "영수증(감열지), 비닐 코팅 전단지, 사용한 휴지 및 물티슈"
+                ]
+            },
+            "비닐": {
+                icon: "fa-bag-shopping",
+                color: "#0EA5E9",
+                steps: [
+                    "과자 봉지, 라벨 비닐, 뽁뽁이 등은 투명 비닐봉투에 한데 모아 버립니다.",
+                    "이물질이 묻었다면 물로 살짝 헹구어 털어낸 후 배출합니다.",
+                    "바람에 날리지 않도록 잘 모아서 묶어 배출합니다."
+                ],
+                warnings: [
+                    "양념이나 기름이 묻어 씻기지 않는 라면 봉지 / 떡볶이 용기 비닐",
+                    "스티커가 넓게 붙어 있어 테이프 제거가 불가능한 비닐"
+                ]
+            },
+            "캔": {
+                icon: "fa-wine-can",
+                color: "#8B5CF6",
+                steps: [
+                    "음료수/통조림 캔 내부 내용물을 완전히 비우고 씻습니다.",
+                    "플라스틱 뚜껑이나 다른 재질을 분리합니다.",
+                    "발로 납작하게 찌그러뜨려 부피를 줄인 후 버립니다."
+                ],
+                warnings: [
+                    "담배꽁초나 이물질이 들어있어 내부가 세척되지 않는 캔",
+                    "부탄가스/살충제 캔은 반드시 통풍이 잘되는 야외에서 구멍을 뚫어 가스를 뺀 후 배출"
+                ]
+            }
+        };
+
+        async function loadModel() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+            
+            labelContainer = document.getElementById("label-container");
+            labelContainer.innerHTML = "";
+            for (let i = 0; i < maxPredictions; i++) {
+                const classTitle = model.getClassLabels()[i];
+                const probItem = document.createElement("div");
+                probItem.className = "prob-item";
+                probItem.innerHTML = `
+                    <div class="prob-header">
+                        <span>${classTitle}</span>
+                        <span id="prob-val-${i}">0%</span>
+                    </div>
+                    <div class="prob-bar-bg">
+                        <div class="prob-bar-fill" id="prob-bar-${i}"></div>
+                    </div>
+                `;
+                labelContainer.appendChild(probItem);
+            }
+            document.getElementById("status-text").innerText = "모델 로드 완료";
+        }
+
+        async function initCamera() {
+            if (isWebcamActive) return;
+            document.getElementById("status-text").innerText = "카메라 로딩 중...";
+            if (!model) await loadModel();
+
+            const flip = true;
+            webcam = new tmImage.Webcam(380, 320, flip);
+            
+            try {
+                await webcam.setup();
+                await webcam.play();
+                isWebcamActive = true;
+                
+                document.getElementById("placeholder").style.display = "none";
+                const webcamContainer = document.getElementById("webcam-container");
+                webcamContainer.innerHTML = "";
+                webcamContainer.appendChild(webcam.canvas);
+
+                document.getElementById("btn-start").innerHTML = `<i class="fa-solid fa-rotate"></i> 촬영 중`;
+                document.getElementById("status-text").innerText = "실시간 분석 중";
+
+                window.requestAnimationFrame(loop);
+            } catch (err) {
+                alert("카메라 권한을 허용해주시거나 [사진 업로드]를 이용해주세요!");
+                document.getElementById("status-text").innerText = "카메라 접근 실패";
+            }
+        }
+
+        async function loop() {
+            if (isWebcamActive) {
+                webcam.update();
+                await predict(webcam.canvas);
+                window.requestAnimationFrame(loop);
+            }
+        }
+
+        async function predict(imageElement) {
+            const prediction = await model.predict(imageElement);
+            let highestProb = 0;
+            let bestClass = "";
+
+            for (let i = 0; i < maxPredictions; i++) {
+                const className = prediction[i].className;
+                const probability = prediction[i].probability;
+                const percent = Math.round(probability * 100);
+
+                const bar = document.getElementById(`prob-bar-${i}`);
+                const val = document.getElementById(`prob-val-${i}`);
+                if (bar && val) {
+                    bar.style.width = percent + "%";
+                    val.innerText = percent + "%";
+                }
+
+                if (probability > highestProb) {
+                    highestProb = probability;
+                    bestClass = className;
+                }
+            }
+
+            updateResultGuide(bestClass, highestProb);
+        }
+
+        function updateResultGuide(className, probability) {
+            const resultCard = document.getElementById("result-card");
+            if (probability < 0.35) {
+                resultCard.style.display = "none";
+                return;
+            }
+
+            resultCard.style.display = "block";
+            let matchedKey = Object.keys(recyclingData).find(key => className.includes(key));
+
+            const resTitle = document.getElementById("res-title");
+            const resConfidence = document.getElementById("res-confidence");
+            const resIcon = document.getElementById("res-icon");
+            const resSteps = document.getElementById("res-steps");
+            const resWarnings = document.getElementById("res-warnings");
+            const percentText = Math.round(probability * 100);
+
+            if (matchedKey && recyclingData[matchedKey]) {
+                const data = recyclingData[matchedKey];
+                resTitle.innerText = matchedKey + " 배출 안내";
+                resConfidence.innerText = `AI 인식 신뢰도: ${percentText}%`;
+                resIcon.innerHTML = `<i class="fa-solid ${data.icon}"></i>`;
+                resIcon.style.backgroundColor = data.color + "20";
+                resIcon.style.color = data.color;
+
+                resSteps.innerHTML = data.steps.map(step => `<li>${step}</li>`).join('');
+                resWarnings.innerHTML = data.warnings.map(warn => `<li>${warn}</li>`).join('');
+            } else {
+                resTitle.innerText = className + " (기타/배경)";
+                resConfidence.innerText = `인식 신뢰도: ${percentText}%`;
+                resIcon.innerHTML = `<i class="fa-solid fa-question"></i>`;
+                resIcon.style.backgroundColor = "#E2E8F0";
+                resIcon.style.color = "#64748B";
+
+                resSteps.innerHTML = `<li>분리수거 대상 쓰레기를 카메라 중앙에 똑바로 비춰주세요.</li>`;
+                resWarnings.innerHTML = `<li>오염되거나 재질 구분이 불분명한 쓰레기는 일반쓰레기(종량제)로 버립니다.</li>`;
+            }
+        }
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (!model) await loadModel();
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = async function() {
+                    isWebcamActive = false;
+                    const viewfinder = document.getElementById("viewfinder");
+                    viewfinder.innerHTML = "";
+                    img.style.maxWidth = "100%";
+                    img.style.maxHeight = "100%";
+                    img.style.objectFit = "contain";
+                    viewfinder.appendChild(img);
+
+                    document.getElementById("status-text").innerText = "사진 분석 완료";
+                    await predict(img);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadModel();
+        });
+    </script>
+</body>
+</html>
